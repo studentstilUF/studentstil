@@ -531,6 +531,10 @@ code {
 }
 
 .button.danger {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 0.85rem;
+  white-space: nowrap;
   background: var(--error);
   border-color: var(--error);
   color: #fff;

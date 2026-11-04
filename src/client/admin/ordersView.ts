@@ -68,7 +68,7 @@ function deleteButton(order: Order): HTMLElement {
   const confirm = h(
     'button',
     { type: 'button', class: 'button button-small danger' },
-    `Ja, ta bort ${order.orderNumber}`,
+    'Ja, ta bort',
   );
   const cancel = h('button', { type: 'button', class: 'link-button small' }, 'Avbryt');
   const message = h('p', { class: 'small field-error', 'aria-live': 'polite' });
@@ -78,7 +78,7 @@ function deleteButton(order: Order): HTMLElement {
     h(
       'p',
       { class: 'small' },
-      'Går inte att ångra. Senare ordrar samma år får ett nummer lägre (0009 blir 0008). Kundens länk till ordersidan fungerar fortfarande.',
+      `Ta bort ${order.orderNumber} för gott? Senare ordrar får ett nummer lägre (0009 blir 0008).`,
     ),
     h('div', { class: 'delete-actions' }, confirm, cancel),
   );
