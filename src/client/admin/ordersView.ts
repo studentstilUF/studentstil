@@ -58,23 +58,51 @@ let onTrackingChange: TrackingHandler = () => Promise.resolve();
 type DeleteHandler = (order: Order) => Promise<void>;
 let onDelete: DeleteHandler = () => Promise.resolve();
 
-/** "Ta bort": raderar ordern permanent, t.ex. testordrar. */
-function deleteButton(order: Order): HTMLButtonElement {
-  const button = h('button', { type: 'button', class: 'link-button small danger' }, 'Ta bort');
-  button.addEventListener('click', () => {
-    const ok = window.confirm(
-      `Ta bort ${order.orderNumber} permanent? Det går inte att ångra.\n\n` +
-        'Senare ordrar samma år får ett nummer lägre (t.ex. blir 0009 nummer 0008). ' +
-        'Kunder som redan fått mejl ser sitt gamla nummer där, men länken till deras ordersida fungerar.',
-    );
-    if (!ok) return;
-    button.disabled = true;
+/**
+ * "Ta bort": raderar ordern permanent, t.ex. testordrar. Bekräftas på sidan
+ * (två klick) i stället för med window.confirm, som vissa webbläsare och
+ * inbyggda vyer stänger av utan att visa något.
+ */
+function deleteButton(order: Order): HTMLElement {
+  const start = h('button', { type: 'button', class: 'link-button small danger' }, 'Ta bort');
+  const confirm = h(
+    'button',
+    { type: 'button', class: 'button button-small danger' },
+    `Ja, ta bort ${order.orderNumber}`,
+  );
+  const cancel = h('button', { type: 'button', class: 'link-button small' }, 'Avbryt');
+  const message = h('p', { class: 'small field-error', 'aria-live': 'polite' });
+  const ask = h(
+    'div',
+    { class: 'delete-confirm', hidden: true },
+    h(
+      'p',
+      { class: 'small' },
+      'Går inte att ångra. Senare ordrar samma år får ett nummer lägre (0009 blir 0008). Kundens länk till ordersidan fungerar fortfarande.',
+    ),
+    h('div', { class: 'delete-actions' }, confirm, cancel),
+  );
+  start.addEventListener('click', () => {
+    start.hidden = true;
+    ask.hidden = false;
+    message.textContent = '';
+    confirm.focus();
+  });
+  cancel.addEventListener('click', () => {
+    ask.hidden = true;
+    start.hidden = false;
+    start.focus();
+  });
+  confirm.addEventListener('click', () => {
+    confirm.disabled = true;
+    cancel.disabled = true;
     onDelete(order).catch((error: unknown) => {
-      window.alert(error instanceof Error ? error.message : 'Kunde inte ta bort ordern.');
-      button.disabled = false;
+      message.textContent = error instanceof Error ? error.message : 'Kunde inte ta bort ordern.';
+      confirm.disabled = false;
+      cancel.disabled = false;
     });
   });
-  return button;
+  return h('div', { class: 'delete-order' }, start, ask, message);
 }
 
 /** Hemleverans: fält för PostNords kollinummer, så att kunden kan spåra paketet. */
