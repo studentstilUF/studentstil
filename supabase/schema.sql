@@ -127,6 +127,10 @@ begin
   end if;
 end $$;
 
+-- Obegränsat lager (t.ex. overallen): lagret kontrolleras inte och varan är alltid
+-- köpbar. Kan köras på en befintlig databas.
+alter table products add column if not exists unlimited_stock boolean not null default false;
+
 -- Klassbeställningar: ordertyp och skola. Kan köras på en befintlig databas.
 alter table orders add column if not exists kind text not null default 'privat'
   check (kind in ('privat', 'klass'));
@@ -257,7 +261,11 @@ as $$
     'featured',    p.featured,
     'variantLabel', p.variant_label,
     'sizes', coalesce((
-      select jsonb_agg(jsonb_build_object('size', s.size, 'stock', s.stock) order by s.sort_order, s.size)
+      -- Obegränsat lager visas som ett stort tal, så att varan alltid är köpbar.
+      select jsonb_agg(jsonb_build_object(
+               'size', s.size,
+               'stock', case when p.unlimited_stock then 1000000 else s.stock end
+             ) order by s.sort_order, s.size)
       from product_sizes s
       where s.product_id = p.id
     ), '[]'::jsonb)
@@ -373,7 +381,8 @@ begin
     -- Varan reserveras inte: lagret dras först när ordern blir betald
     -- (set_order_status). Här kontrolleras bara att det finns tillräckligt.
     perform 1 from product_sizes
-     where product_id = v_product.id and size = v_item ->> 'size' and stock >= v_qty;
+     where product_id = v_product.id and size = v_item ->> 'size'
+       and (v_product.unlimited_stock or stock >= v_qty);
     if not found then
       raise exception 'OUT_OF_STOCK' using detail = format('%s (%s)', v_product.name, v_item ->> 'size');
     end if;
@@ -443,6 +452,9 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- Hämta en order för kundens bekräftelsesida (kräver hemlig token)
+-- Ordern slås upp på token, inte nummer: numret kan ändras om en tidigare
+-- order tas bort (delete_order), men kundens länk ska fortsätta fungera.
+-- p_order_number finns kvar i signaturen så att anropet är oförändrat.
 -- ---------------------------------------------------------------------
 create or replace function get_public_order(p_order_number text, p_token text) returns jsonb
 language sql stable
@@ -450,8 +462,7 @@ set search_path = public
 as $$
   select order_json(o)
   from orders o
-  where o.order_number = p_order_number
-    and o.public_token = p_token
+  where o.public_token = p_token
     and o.anonymized_at is null;
 $$;
 
@@ -655,6 +666,69 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------
+-- Ta bort en order permanent (t.ex. testordrar) från adminpanelen.
+-- Senare ordrar samma år flyttas ner ett nummer (0009 blir 0008) och
+-- räknaren minskas, så att numren fortsätter utan hål. Var ordern betald
+-- läggs varorna tillbaka i lagret.
+-- ---------------------------------------------------------------------
+create or replace function delete_order(p_order_number text) returns jsonb
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_order      orders%rowtype;
+  v_year       integer;
+  v_seq        integer;
+  v_other      record;
+  v_n          integer;
+  v_renumbered integer := 0;
+begin
+  if p_order_number !~ '^SS-[0-9]{4}-[0-9]{4,}$' then
+    raise exception 'ORDER_NOT_FOUND';
+  end if;
+  v_year := split_part(p_order_number, '-', 2)::integer;
+  v_seq  := split_part(p_order_number, '-', 3)::integer;
+
+  -- Lås årets räknare: en ny order väntar tills omnumreringen är klar.
+  perform 1 from order_counters where year = v_year for update;
+
+  select * into v_order from orders where order_number = p_order_number for update;
+  if not found then
+    raise exception 'ORDER_NOT_FOUND';
+  end if;
+
+  if v_order.status in ('betald', 'packad', 'skickad', 'levererad') then
+    update product_sizes s set stock = s.stock + i.quantity
+      from order_items i
+     where i.order_id = v_order.id and s.product_id = i.product_id and s.size = i.size;
+  end if;
+
+  -- order_items och order_events tas bort automatiskt (on delete cascade).
+  delete from orders where id = v_order.id;
+
+  -- Stigande ordning, så att varje nytt nummer redan är ledigt.
+  for v_other in
+    select id, split_part(order_number, '-', 3)::integer as n
+      from orders
+     where order_number like format('SS-%s-%%', v_year)
+       and split_part(order_number, '-', 3)::integer > v_seq
+     order by 2
+  loop
+    v_n := v_other.n - 1;
+    update orders
+       set order_number = format('SS-%s-%s', v_year, lpad(v_n::text, greatest(4, length(v_n::text)), '0')),
+           updated_at = now()
+     where id = v_other.id;
+    v_renumbered := v_renumbered + 1;
+  end loop;
+
+  update order_counters set last_number = greatest(last_number - 1, 0) where year = v_year;
+
+  return jsonb_build_object('deleted', p_order_number, 'renumbered', v_renumbered);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
 -- Behörigheter: bara service role (våra Netlify Functions) får anropa funktionerna.
 -- ---------------------------------------------------------------------
 revoke execute on function
@@ -669,7 +743,8 @@ revoke execute on function
   rate_limit_hit(text, integer, integer),
   anonymize_old_orders(integer),
   cancel_unpaid_orders(integer),
-  set_tracking_number(text, text)
+  set_tracking_number(text, text),
+  delete_order(text)
 from public, anon, authenticated;
 
 grant execute on function
@@ -684,5 +759,6 @@ grant execute on function
   rate_limit_hit(text, integer, integer),
   anonymize_old_orders(integer),
   cancel_unpaid_orders(integer),
-  set_tracking_number(text, text)
+  set_tracking_number(text, text),
+  delete_order(text)
 to service_role;

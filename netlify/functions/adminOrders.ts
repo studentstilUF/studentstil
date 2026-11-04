@@ -19,12 +19,16 @@ import {
   requireSameOrigin,
 } from '../lib/http.ts';
 import { notifyStatusChange } from '../lib/notifications.ts';
-import { listOrders, setOrderStatus, setTrackingNumber } from '../lib/orders.ts';
+import { deleteOrder, listOrders, setOrderStatus, setTrackingNumber } from '../lib/orders.ts';
 import { requireSession } from '../lib/session.ts';
 
 const StatusBodySchema = v.object({
   orderNumber: v.pipe(v.string(), v.regex(/^SS-\d{4}-\d{4,}$/u)),
   status: SelectableStatusSchema,
+});
+
+const DeleteBodySchema = v.object({
+  orderNumber: v.pipe(v.string(), v.regex(/^SS-\d{4}-\d{4,}$/u)),
 });
 
 const TrackingBodySchema = v.object({
@@ -51,6 +55,14 @@ export default handle(async (req, context) => {
 
   requireMethod(req, 'POST');
   requireSameOrigin(req);
+
+  if (path === '/api/admin/orders/delete') {
+    const body = v.safeParse(DeleteBodySchema, await readJson(req));
+    if (!body.success) throw new HttpError(400, 'Ogiltigt ordernummer.');
+    // Demo: inget tas bort på riktigt.
+    if (role === 'demo') return json({ deleted: body.output.orderNumber, renumbered: 0 });
+    return json(await deleteOrder(body.output.orderNumber));
+  }
 
   if (path === '/api/admin/orders/tracking') {
     const tracking = v.safeParse(TrackingBodySchema, await readJson(req));
@@ -83,5 +95,10 @@ export default handle(async (req, context) => {
 });
 
 export const config: Config = {
-  path: ['/api/admin/orders', '/api/admin/orders/status', '/api/admin/orders/tracking'],
+  path: [
+    '/api/admin/orders',
+    '/api/admin/orders/status',
+    '/api/admin/orders/tracking',
+    '/api/admin/orders/delete',
+  ],
 };

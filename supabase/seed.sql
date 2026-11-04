@@ -68,3 +68,6 @@ delete from product_sizes
 -- Overallen säljs bara i XS–XL. Ta bort andra storlekar om de finns sedan tidigare.
 delete from product_sizes
  where product_id = 'studentoverall' and size not in ('XS', 'S', 'M', 'L', 'XL');
+
+-- Overallen har obegränsat lager: den beställs in efter behov.
+update products set unlimited_stock = true where id = 'studentoverall';

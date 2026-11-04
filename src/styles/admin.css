@@ -509,3 +509,10 @@ code {
   padding: 4px 8px;
   font-size: 0.85rem;
 }
+
+/* "Ta bort" under statusvalet: röd, så att den inte förväxlas med Spara. */
+.link-button.danger {
+  display: block;
+  margin-top: 8px;
+  color: var(--error);
+}

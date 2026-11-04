@@ -3,7 +3,14 @@ import { randomBytes } from 'node:crypto';
 
 import * as v from 'valibot';
 
-import { type Order, OrderSchema, type Product, StatusSchema } from '../../src/shared/apiTypes.ts';
+import {
+  DeleteOrderResponseSchema,
+  type DeleteOrderResponse,
+  type Order,
+  OrderSchema,
+  type Product,
+  StatusSchema,
+} from '../../src/shared/apiTypes.ts';
 import type { OrderInput } from '../../src/shared/orderInput.ts';
 import type { OrderStatus } from '../../src/shared/orderStatus.ts';
 import { DbError, rpc } from './db.ts';
@@ -110,6 +117,21 @@ export async function setOrderStatus(
 }
 
 /** Sparar PostNords kollinummer på ordern ('' tar bort det). */
+/** Tar bort ordern permanent och flyttar ner senare ordernummer samma år. */
+export async function deleteOrder(orderNumber: string): Promise<DeleteOrderResponse> {
+  try {
+    return v.parse(
+      DeleteOrderResponseSchema,
+      await rpc('delete_order', { p_order_number: orderNumber }),
+    );
+  } catch (error) {
+    if (error instanceof DbError && error.code === 'ORDER_NOT_FOUND') {
+      throw new HttpError(404, 'Ordern finns inte.');
+    }
+    throw error;
+  }
+}
+
 export async function setTrackingNumber(
   orderNumber: string,
   trackingNumber: string,

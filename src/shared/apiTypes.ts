@@ -163,6 +163,12 @@ export const AdminOrdersResponseSchema = v.object({
 });
 export type AdminOrdersResponse = v.InferOutput<typeof AdminOrdersResponseSchema>;
 export const StatusUpdateResponseSchema = v.object({ order: OrderSchema });
+/** Svar när en order tagits bort: hur många senare ordrar som fick nytt nummer. */
+export const DeleteOrderResponseSchema = v.object({
+  deleted: v.string(),
+  renumbered: v.number(),
+});
+export type DeleteOrderResponse = v.InferOutput<typeof DeleteOrderResponseSchema>;
 
 export const ApiErrorSchema = v.object({
   error: v.string(),

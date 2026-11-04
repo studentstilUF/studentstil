@@ -1,6 +1,7 @@
 /** Adminpanelen (/admin/): inloggning, flikar och laddning av ordrar. */
 import {
   AdminOrdersResponseSchema,
+  DeleteOrderResponseSchema,
   OkResponseSchema,
   type Order,
   type Role,
@@ -77,6 +78,16 @@ async function saveTracking(order: Order, trackingNumber: string): Promise<void>
   replaceOrder(response.order);
 }
 
+/** Tar bort ordern och laddar om listan, eftersom senare ordrar får nya nummer. */
+async function removeOrder(order: Order): Promise<void> {
+  await apiPost(
+    '/api/admin/orders/delete',
+    { orderNumber: order.orderNumber },
+    DeleteOrderResponseSchema,
+  );
+  await loadOrders();
+}
+
 function selectTab(name: string): void {
   for (const tab of document.querySelectorAll<HTMLButtonElement>('[role="tab"]')) {
     const selected = tab.dataset['tab'] === name;
@@ -113,7 +124,7 @@ async function login(): Promise<void> {
 }
 
 async function init(): Promise<void> {
-  initOrdersView(changeStatus, saveTracking);
+  initOrdersView(changeStatus, saveTracking, removeOrder);
   loginForm.addEventListener('submit', (event) => {
     event.preventDefault();
     void login();

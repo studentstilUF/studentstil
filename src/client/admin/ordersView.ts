@@ -55,6 +55,27 @@ let sortDirection: 1 | -1 = -1;
 let onStatusChange: StatusChangeHandler = () => Promise.resolve();
 type TrackingHandler = (order: Order, trackingNumber: string) => Promise<void>;
 let onTrackingChange: TrackingHandler = () => Promise.resolve();
+type DeleteHandler = (order: Order) => Promise<void>;
+let onDelete: DeleteHandler = () => Promise.resolve();
+
+/** "Ta bort": raderar ordern permanent, t.ex. testordrar. */
+function deleteButton(order: Order): HTMLButtonElement {
+  const button = h('button', { type: 'button', class: 'link-button small danger' }, 'Ta bort');
+  button.addEventListener('click', () => {
+    const ok = window.confirm(
+      `Ta bort ${order.orderNumber} permanent? Det går inte att ångra.\n\n` +
+        'Senare ordrar samma år får ett nummer lägre (t.ex. blir 0009 nummer 0008). ' +
+        'Kunder som redan fått mejl ser sitt gamla nummer där, men länken till deras ordersida fungerar.',
+    );
+    if (!ok) return;
+    button.disabled = true;
+    onDelete(order).catch((error: unknown) => {
+      window.alert(error instanceof Error ? error.message : 'Kunde inte ta bort ordern.');
+      button.disabled = false;
+    });
+  });
+  return button;
+}
 
 /** Hemleverans: fält för PostNords kollinummer, så att kunden kan spåra paketet. */
 function trackingForm(order: Order): HTMLFormElement | null {
@@ -297,7 +318,7 @@ function row(order: Order): HTMLTableRowElement {
     h('td', {}, h('a', { href: `mailto:${order.email}` }, order.email)),
     h('td', { class: 'nowrap number' }, formatSek(order.totalSek)),
     h('td', { class: 'nowrap' }, sourceLabel(order.source)),
-    h('td', {}, statusSelect(order), trackingForm(order)),
+    h('td', {}, statusSelect(order), trackingForm(order), deleteButton(order)),
   );
 }
 
@@ -417,9 +438,14 @@ function sortBy(column: string | undefined): void {
   renderOrders();
 }
 
-export function initOrdersView(handler: StatusChangeHandler, tracking: TrackingHandler): void {
+export function initOrdersView(
+  handler: StatusChangeHandler,
+  tracking: TrackingHandler,
+  remove: DeleteHandler,
+): void {
   onStatusChange = handler;
   onTrackingChange = tracking;
+  onDelete = remove;
   for (const element of [search, statusFilter, classFilter, sizeFilter, sourceFilter]) {
     element.addEventListener('input', renderOrders);
   }
