@@ -60,7 +60,7 @@ export default handle(async (req, context) => {
     const body = v.safeParse(DeleteBodySchema, await readJson(req));
     if (!body.success) throw new HttpError(400, 'Ogiltigt ordernummer.');
     // Demo: inget tas bort på riktigt.
-    if (role === 'demo') return json({ deleted: body.output.orderNumber, renumbered: 0 });
+    if (role === 'demo') return json({ deleted: body.output.orderNumber });
     return json(await deleteOrder(body.output.orderNumber));
   }
 

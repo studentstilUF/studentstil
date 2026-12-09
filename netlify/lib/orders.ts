@@ -117,7 +117,7 @@ export async function setOrderStatus(
 }
 
 /** Sparar PostNords kollinummer på ordern ('' tar bort det). */
-/** Tar bort ordern permanent och flyttar ner senare ordernummer samma år. */
+/** Tar bort ordern permanent. Övriga ordrar behåller sina nummer. */
 export async function deleteOrder(orderNumber: string): Promise<DeleteOrderResponse> {
   try {
     return v.parse(

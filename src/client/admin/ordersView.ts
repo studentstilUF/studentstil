@@ -75,11 +75,7 @@ function deleteButton(order: Order): HTMLElement {
   const ask = h(
     'div',
     { class: 'delete-confirm', hidden: true },
-    h(
-      'p',
-      { class: 'small' },
-      `Ta bort ${order.orderNumber} för gott? Senare ordrar får ett nummer lägre (0009 blir 0008).`,
-    ),
+    h('p', { class: 'small' }, `Ta bort ${order.orderNumber} för gott? Det går inte att ångra.`),
     h('div', { class: 'delete-actions' }, confirm, cancel),
   );
   start.addEventListener('click', () => {

@@ -78,7 +78,7 @@ async function saveTracking(order: Order, trackingNumber: string): Promise<void>
   replaceOrder(response.order);
 }
 
-/** Tar bort ordern och laddar om listan, eftersom senare ordrar får nya nummer. */
+/** Tar bort ordern och laddar om listan. */
 async function removeOrder(order: Order): Promise<void> {
   await apiPost(
     '/api/admin/orders/delete',
